@@ -1,12 +1,14 @@
-# pooling-workload-profiler
+# workload-profiler
 
-**KRAKEN 워크로드 분석기 — 커널 분류·페어링 판정·위상 추적**
+**워크로드 분석기 — 커널 분류 · 페어링 판정 · 위상 추적 · 종료 감지**
 
 AI 반도체 컴퓨팅 자원분해 및 자원풀링 기술 개발 (No.RS-2025-02220502)
 
+> 2026년(2차년도) 말 기준 현황이다.
+
 무엇을 함께 배치해야 서로 덜 방해하는지 판정한다.
 워크로드의 커널 구성을 분석해 성격을 분류하고, 두 워크로드를 같은 가속기에 올렸을 때의
-적합도를 산출해 배분 정책의 입력으로 공급한다.
+적합도를 산출해 배분 정책의 입력으로 공급한다. 실행 중 커널 관측과 종료 감지도 맡는다.
 
 ---
 
@@ -14,16 +16,17 @@ AI 반도체 컴퓨팅 자원분해 및 자원풀링 기술 개발 (No.RS-2025-0
 
 | 경로 | 역할 |
 |---|---|
-| `kernel_class/`, `kernel_class_v2/` | 커널 분류 엔진 — 연산 집약도와 SM 점유 차원 |
-| `fingerprint.py` | 워크로드 지문 — 커널 구성 요약 |
-| `pattern_matcher.py` | 패턴 정합 |
-| `killer_extractor.py` | 게이팅 대상이 되는 무거운 커널 추출 |
-| `online_profiler.py` | 온라인 프로파일링 |
-| `phase_online/`, `timeseries/` | 실행 위상 추적, 주기성 분석 |
-| `static_estimate/` | 모델 정보 기반 정적 추정 (실행 없이 자원 요구량 산출) |
-| `policy_schema.py` | 정책 스키마 |
-| `collector/` | 지표 수집 |
-| `monitor/` | 실행 지표 로거 |
+| `profiler/kernel_class/`, `profiler/kernel_class_v2/` | 커널 분류 엔진 — 연산 집약도, v2는 SM 점유 차원 추가(`occ_calc.c`) |
+| `profiler/fingerprint.py` | 워크로드 지문 — 커널 구성 요약 |
+| `profiler/pattern_matcher.py` | 패턴 정합 |
+| `profiler/killer_extractor.py` | 게이팅 대상이 되는 무거운 커널 추출 |
+| `profiler/online_profiler.py` | 온라인 프로파일링 |
+| `profiler/phase_online/` | 실행 위상 온라인 감지 |
+| `profiler/timeseries/` | 주기성 분석, 종료 임박 감지 (오프라인 `termination.py` · 온라인 `term_online.py`) |
+| `profiler/static_estimate/` | 모델 정보 기반 정적 추정 (실행 없이 자원 요구량 산출) |
+| `profiler/policy_schema.py` | 정책 스키마 |
+| `profiler/collector/` | CUPTI 커널 트레이서(`kernel_tracer.c`) — 실행 중 커널 기록을 주기적으로 파일로 내보냄 |
+| `monitor/metrics_logger.py` | 실행 지표 로거 |
 
 ---
 
@@ -40,10 +43,18 @@ AI 반도체 컴퓨팅 자원분해 및 자원풀링 기술 개발 (No.RS-2025-0
 - 2차원 판정으로 개정 — 두 축의 AND 조건에서 곱(점유 채움) 규칙으로 변경
 - 오판 사례를 역추적해 가드 추가
 
-**정적 추정**
-- 모델을 실행하지 않고 자원 요구량을 추정 — 배치 이전 판단에 사용
+**실행 중 커널 관측**
+- CUPTI 트레이서를 워크로드 컨테이너에 주입해 실행 중 커널을 관측한다 — 워크로드는 고치지 않는다
+- 관측 결과는 `Resource-manager`의 Deep Scanner가 분류해 런타임 게이트 배치에 쓴다
+- 배포 이미지에 든 트레이서 판본을 추적해 재현성을 확보
 
-**위상 추적**
+**종료 감지**
+- VRAM 해제(확정 신호)와 유휴 지속(보조 신호)으로 종료를 판정 — 첫 활동 뒤에만 판정해 모델 로드 중 유휴 오탐을 막는다
+- 주기가 있는 워크로드는 주기 안의 정상 휴지와 실제 종료를 구분한다
+- 자원 회수 가속(`Resource-manager`의 Booster)의 입력 신호
+
+**정적 추정 · 위상 추적**
+- 모델을 실행하지 않고 자원 요구량을 추정 — 배치 이전 판단에 사용
 - 학습 워크로드의 반복 구간을 온라인으로 식별, 주기성 분석
 
 ### 알려진 제약
@@ -51,13 +62,15 @@ AI 반도체 컴퓨팅 자원분해 및 자원풀링 기술 개발 (No.RS-2025-0
 | 항목 | 내용 |
 |---|---|
 | 프로파일 범위 | 검증에 쓰인 워크로드 종류가 제한적 |
+| 분류 사전 | 사전에 없는 커널은 분류하지 못한다 — 관측해도 제어에 반영되지 않음 |
 | 지표 출처 | 장치 수준 지표만 확보 가능 — 프로세스별 귀속은 별도 회계 필요 |
+| CUPTI 구독자 | 한 프로세스에 CUPTI 구독자는 하나뿐 — 다른 프로파일러와 함께 쓸 수 없다 |
 
 ---
 
 ## 앞으로 할 것
 
-- [ ] **워크로드 다양성 확대** — 현재 분류·페어링 검증은 소수 모델에 한정
+- [ ] **분류 사전 확장** — 대상 워크로드 범위를 먼저 정하고 넓힌다
 - [ ] **NPU 워크로드 분류** — 현재 분류 엔진은 GPU 커널 기준. NPU는 실행 단위가 달라 재정의 필요
 - [ ] **간섭 정량화 지표** — 현재 간섭은 증상(꼬리 지연)으로 간접 판단. 직접 측정량 정의
 - [ ] **프로파일 자동 갱신** — 워크로드 변화 시 재프로파일링 트리거
@@ -68,7 +81,8 @@ AI 반도체 컴퓨팅 자원분해 및 자원풀링 기술 개발 (No.RS-2025-0
 
 | 저장소 | 역할 |
 |---|---|
-| `pooling-kernel-scheduling` | 커널·요청 수준 실행 제어 |
-| `pooling-resource-manager` | 배분 정책·폐루프 간섭 제어 |
-| `pooling-device-plugin` | Kubernetes 자원 광고 및 배정 |
-| `pooling-resource-deallocator` | 자원 회수 가속 |
+| `kernel-scheduling` | 커널 · 요청 수준 실행 제어 |
+| `Resource-manager` | 배분 정책 · 크레딧 피더 · 폐루프 간섭 제어 |
+| `pooling-device-plugin` | Kubernetes 자원 광고 · 배정 · 자동 배선 (비공개) |
+| `pooling-resource-deallocator` | 자원 반납 지연 측정 · 단축 (비공개) |
+| `pooling-resource-allocator` | 원격 자원 광고 · 점유 관리 · 회수 (비공개) |
