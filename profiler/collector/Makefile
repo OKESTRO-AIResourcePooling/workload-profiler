@@ -1,4 +1,4 @@
-# profiler/collector — CUPTI Activity 커널 트레이서 (내부 시험 검증본의 승격 사본)
+# profiler/collector — CUPTI Activity 커널 트레이서 (검증본의 승격 사본)
 # 빌드 명령은 kernel_tracer.c 헤더 주석의 검증된 라인 그대로.
 CUDA ?= /usr/local/cuda
 

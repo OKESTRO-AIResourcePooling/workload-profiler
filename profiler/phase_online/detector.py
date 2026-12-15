@@ -1,18 +1,18 @@
-"""phase_online — 온라인 국면 감지 (Trace Analyzer 4-2/4-4 온라인화, 내부 시험).
+"""phase_online — 온라인 국면 감지 (Trace Analyzer 4-2/4-4 온라인화).
 
-입력: kernel_tracer(CUPTI Activity, 내부 시험 스트리밍 모드 — 작은 버퍼 회전 +
+입력: kernel_tracer(CUPTI Activity, 시험 스트리밍 모드 — 작은 버퍼 회전 +
 완료 버퍼만 주기 플러시)가 실행 중 계속 append 하는 트레이스 파일.
 tail-follow 로 새 레코드를 읽어 슬라이딩 윈도(GPU 시간 기준)에 유지하고,
 주기적으로 국면을 판정한다.
 
-국면 라벨 (내부 시험 실측 시그니처 근거):
-  PREFILL         GEMM 지배(C/M ≥ 0.55) + KV-append(Cat) 부재   [내부 시험: C/M 0.912, cat 0]
-  DECODE          gemv/splitkv 지배 (memory-bound b=1 decode)   [내부 시험: gemv 81%+cat 7.9%]
-  DECODE_BATCHED  GEMM 지배 + KV-append(Cat) 존재 = b≥4 반전    [내부 시험: C/M 0.62~0.65, cat 존재]
+국면 라벨 (실측 시그니처 근거):
+  PREFILL         GEMM 지배(C/M ≥ 0.55) + KV-append(Cat) 부재   
+  DECODE          gemv/splitkv 지배 (memory-bound b=1 decode)   
+  DECODE_BATCHED  GEMM 지배 + KV-append(Cat) 존재 = b≥4 반전    
   MIXED / IDLE    중간 / 윈도 내 커널 없음·희소
 
 판정 근거는 전부 커널명 패턴(kernel_class.patterns 재사용) + 윈도 시간 점유 —
-값을 만들지 않고 근거 부족 시 confidence LOW (내부 시험 제약 계승).
+값을 만들지 않고 근거 부족 시 confidence LOW (제약 계승).
 """
 import json
 import os
@@ -121,7 +121,7 @@ class PhaseDetector:
                 return
             start, dur = int(p[1]), int(p[2])
             self.n_seen += 1
-            if start == 0:                  # 내부 시험 손상 레코드 가드
+            if start == 0:                  # 시험 손상 레코드 가드
                 self.n_zero_start += 1
                 return
             self.records.append((start, dur, p[8]))

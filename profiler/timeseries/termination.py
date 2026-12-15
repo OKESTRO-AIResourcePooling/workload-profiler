@@ -36,10 +36,10 @@ def detect_termination(t, util, idle_util=DEFAULT_IDLE_UTIL,
     """활용률(+선택: VRAM) 시계열 스캔 → 종료 신호 이벤트 리스트.
 
     hold 결정 우선순위: 명시 hold_s > 주기(PERIOD_K×period) > gap 이력 > naive.
-    ★ 첫 활동(util ≥ idle_util) 관측 후에만 무장 — 시작 전(모델 로드 등)
-      유휴를 종료로 오인하지 않음 (내부 시험 실측: 로드 구간 오탐).
-    ★ mem_used_mb 제공 시: 활성 중앙값 대비 MEM_RELEASE_FRAC 미만으로
-      떨어지면 즉시 발화 (VRAM 해제 = 확정 신호, hold 불필요 — 내부 시험 실측:
+    첫 활동(util ≥ idle_util) 관측 후에만 무장 — 시작 전(모델 로드 등)
+      유휴를 종료로 오인하지 않음 (실측: 로드 구간 오탐).
+    mem_used_mb 제공 시: 활성 중앙값 대비 MEM_RELEASE_FRAC 미만으로
+      떨어지면 즉시 발화 (VRAM 해제 = 확정 신호, hold 불필요 — 시험 실측:
       util-hold 보다 빠르고 teardown 의 util 스파이크에 영향받지 않음).
     유휴 stretch 당 1회 발화. 이벤트:
       {t_signal, idle_since, hold_s, confidence, basis, kind}

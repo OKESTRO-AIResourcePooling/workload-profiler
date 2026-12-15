@@ -20,7 +20,7 @@ from .formulas import MB, MemEstimate
 from .output_schema import OUTPUT_SCHEMA_VERSION, validate_output, to_json
 
 # annotation workload-type → 커널 특성 분류 (기존 policy_schema 라벨 재사용)
-# 근거: PROJECT_CONTEXT §5.3 Agent AI 태깅 — training=Compute·주기적,
+# 근거: PROJECT_CONTEXT Agent AI 태깅 — training=Compute·주기적,
 #       inference(decode 지배 가정)=Memory·버스트, batch=best-effort(혼합 가정)
 WORKLOAD_TYPE_MAP = {
     "training": "COMPUTE_BOUND",
@@ -92,8 +92,8 @@ def estimate_memory(spec: WorkloadSpec, arch, inverted: bool) -> MemEstimate:
             m.assumptions.append("CNN — KV 캐시 해당 없음, KV=0")
         else:
             m.unestimated["kv_cache"] = "아키텍처(L,H,heads) 불명 — 식 적용 불가"
-        # 추론 활성값: CNN 은 실측 테이블(내부 시험-B §5-7)로 보완, 그 외는 식 부재 → 미추정
-        # (내부 시험-B 실측: decoder LLM 은 weights+KV 대비 ~1.6% 로 소규모 — 미추정 타당)
+        # 추론 활성값: CNN 은 실측 테이블로 보완, 그 외는 식 부재 → 미추정
+        # (실측: decoder LLM 은 weights+KV 대비 ~1.6% 로 소규모 — 미추정 타당)
         act = None
         if arch is not None and arch.family == "cnn":
             act = formulas.cnn_activation_bytes(arch.name, "inference",
@@ -101,7 +101,7 @@ def estimate_memory(spec: WorkloadSpec, arch, inverted: bool) -> MemEstimate:
         if act is not None:
             m.activation_bytes = act
             m.assumptions.append(
-                f"activation = 실측 테이블 (내부 시험-B, 224px) × B={batch_dev}")
+                f"activation = 실측 테이블 (224px) × B={batch_dev}")
         else:
             m.unestimated["activation"] = (
                 "추론 활성값 버퍼는 근거 식 부재 (동적 분석 Track 4-2 이관)")
@@ -129,7 +129,7 @@ def estimate_memory(spec: WorkloadSpec, arch, inverted: bool) -> MemEstimate:
             if act is not None:
                 m.activation_bytes = act
                 m.assumptions.append(
-                    f"activation = 실측 테이블 (내부 시험-B, 224px) × B={batch_dev} — "
+                    f"activation = 실측 테이블 (224px) × B={batch_dev} — "
                     f"배치 선형성 실측 확인")
             else:
                 m.unestimated["activation"] = (
@@ -138,7 +138,7 @@ def estimate_memory(spec: WorkloadSpec, arch, inverted: bool) -> MemEstimate:
 
     m.assumptions.append(
         f"CUDA context overhead {formulas.CUDA_CONTEXT_OVERHEAD_MB}MB "
-        f"(내부 시험-B 실측값 — 장비/드라이버 의존, 스택 변경 시 재실측)")
+        f"(실측값 — 장비/드라이버 의존, 스택 변경 시 재실측)")
     return m
 
 
@@ -163,7 +163,7 @@ def estimate(annotations: dict) -> dict:
     #   HIGH = DB 아키텍처 + dtype 명시 + 주요 항목 미추정 없음
     #   LOW  = 역산/미등록 모델, dtype 기본값 사용, 주요 미추정 존재
     # 예외: 추론의 activation 미추정은 KV 외 transient buffer 로 weight/KV 대비
-    #       소규모라 강등 요인에서 제외. 내부 시험-B 실측: decoder LLM(opt-6.7b) 222MB
+    #       소규모라 강등 요인에서 제외. 시험 실측: decoder LLM(opt-6.7b) 222MB
     #       (총량의 1.6%) — 타당. 단 소형 encoder(bert-base b=32)는 281MB 로
     #       weights(208MB)와 동급이나 절대량이 작아 예외 유지 (경계는 Track 4-2)
     critical_unest = {k: v for k, v in mem.unestimated.items()
@@ -205,7 +205,7 @@ def estimate(annotations: dict) -> dict:
             "virtual_sm": res["sm_init"],
             "virtual_mem_mb": est_mem_mb,
         },
-        "note": "초기 추정값(정적) — 내부 시험-B 실측 보정 대상. 확정값 아님.",
+        "note": "초기 추정값(정적) — 시험 실측 보정 대상. 확정값 아님.",
     }
     errs = validate_output(out)
     if errs:   # 내부 불변식 — 스키마와 조립 코드가 어긋나면 즉시 드러낸다
@@ -214,7 +214,7 @@ def estimate(annotations: dict) -> dict:
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="정적 프로파일링 추정 엔진 (내부 시험-A)")
+    ap = argparse.ArgumentParser(description="정적 프로파일링 추정 엔진")
     ap.add_argument("--annotations", required=True,
                     help="K8s Pod metadata.annotations JSON 파일 경로 (- 는 stdin)")
     args = ap.parse_args(argv)

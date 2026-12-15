@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""분류엔진 v2 — 공간(SM occupancy) 차원 추가 (내부 시험).
+"""분류엔진 v2 — 공간(SM occupancy) 차원 추가.
 
-v1(kernel_class/, 커널명 시간 점유 C/M) 정본 무변경 — 본 모듈은 병행 v2.
+v1(kernel_class/, 커널명 시간 점유 C/M) 원본 무변경 — 본 모듈은 병행 v2.
 같은 트레이스(K|start|dur|gx,gy,gz|bx,by,bz|stream|regs|smem|name — 수집기가
-이미 방출, 내부 시험 Phase 0 확인)를 자체 파싱해 공간 지표를 추가한다.
+이미 방출, 시험 Phase 0 확인)를 자체 파싱해 공간 지표를 추가한다.
 
 v2 지표 (전부 커널 시간 가중 평균, 물리 근거 명시):
   cm_ratio        v1 그대로 (patterns.classify_kernel_name 재사용 — 시간 축)
   sm_occupancy    이론 occupancy = active_warps/max_warps_per_SM.
-                  ★공식 구현: cuda_occupancy.h cudaOccMaxActiveBlocksPerMultiprocessor
+                  공식 구현: cuda_occupancy.h cudaOccMaxActiveBlocksPerMultiprocessor
                   (occ_calc 바이너리 — 임의 근사 없음, launch(block,regs,smem) 실값)
   grid_saturation min(1, grid_blocks / SM수) — 그리드가 SM 을 덮는가
   device_fill     min(blocks, maxActiveBlk×SM수)×warps_per_block / (SM수×max_warps)
                   — 장치 전체 워프 용량 중 실제 점유 비율 (occupancy×coverage 통합)
 클래스별 분해: v1 클래스(COMPUTE/MEMORY/UNCERTAIN)별 device_fill —
-  "MEMORY 커널이 SM 을 얼마나 점유하는가"(내부 시험 페어링 질문)에 직접 답한다.
+  "MEMORY 커널이 SM 을 얼마나 점유하는가"(페어링 질문)에 직접 답한다.
 
 usage: classify_v2.py --trace <path> [--device 1] [--json out.json]
 """
@@ -109,7 +109,7 @@ def classify_v2(trace_path, device=0):
         "sm_occupancy": round(agg["occ"] / tot, 4),
         "grid_saturation": round(agg["sat"] / tot, 4),
         "device_fill": round(agg["fill"] / tot, 4),
-        # 벽시계 커널 실행 밀도 (내부 시험 — launch-bound 워크로드 판별 차원):
+        # 벽시계 커널 실행 밀도 (launch-bound 워크로드 판별 차원):
         # 커널 총 시간 / 트레이스 벽시계. 다중 스트림 중첩 시 >1 가능(중첩 미보정).
         "kernel_density": round(min(tot / (t1 - t0), 1.0), 4) if t1 > t0 else None,
         "wall_fill": round((agg["fill"] / tot) * min(tot / (t1 - t0), 1.0), 4)

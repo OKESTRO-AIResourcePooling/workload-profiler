@@ -40,7 +40,7 @@ MODEL_DB = {
     "llama2-7b":   _M("llama2-7b", 6_740_000_000, "transformer-decoder", 32, 4096, 32,
                       max_seqlen=4096, source="Touvron et al. 2023b (Llama 2)"),
     # OPT — Zhang et al. 2022 "OPT: Open Pre-trained Transformer Language Models"
-    # (내부 시험-B 실측 워크로드 — llama-7b 로컬 체크포인트 부재로 동급 아키텍처 대체)
+    # (실측 워크로드 — llama-7b 로컬 체크포인트 부재로 동급 아키텍처 대체)
     "opt-6.7b":    _M("opt-6.7b", 6_700_000_000, "transformer-decoder", 32, 4096, 32,
                       max_seqlen=2048, source="Zhang et al. 2022 (OPT 6.7B)"),
     # BERT — Devlin et al. 2018

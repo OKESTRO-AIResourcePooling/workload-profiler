@@ -3,9 +3,9 @@
 소비 지점:
   periodicity.mem_peak  → Track 3 메모리 선제 관리 (문서화만 — 실연결 없음)
   periodicity.period_s  → 4-4 hold 산정, Agent 태깅 (문서화만 — 실연결 없음)
-  termination           → Turnaround Booster 트리거 — 발화 경로 구현됨 (내부 시험):
+  termination           → Turnaround Booster 트리거 — 발화 경로 구현됨:
                           term_online.py --events PATH 가 TERM_PREDICTED 이벤트를
-                          JSON Lines 로 append. 소비자: Turnaround Booster (내부 시험 예정)
+                          JSON Lines 로 append. 소비자: Turnaround Booster (예정)
 """
 SCHEMA_VERSION = 1
 
@@ -30,7 +30,7 @@ def build_output(logical_unit_id, periodicity, mem_peak, termination_events,
             "basis": term_event["basis"] if term_event else None,
         },
         "note": "동적 시계열 관측 — 주기/임계값은 잠정, 사후 분석 기반 "
-                "(온라인화는 후속 — 내부 시험 report §6).",
+                "(온라인화는 후속).",
     }
     errs = validate_output(out)
     if errs:
@@ -39,10 +39,10 @@ def build_output(logical_unit_id, periodicity, mem_peak, termination_events,
 
 
 # ---------------------------------------------------------------------------
-# TERM_PREDICTED 이벤트 (내부 시험 — 4-4 온라인 종료감지 → Turnaround Booster)
+# TERM_PREDICTED 이벤트 (4-4 온라인 종료감지 → Turnaround Booster)
 #
 # 발화자: term_online.py (--events PATH, JSON Lines append, 판정 순간 1줄)
-# 소비자: Turnaround Booster (내부 시험 예정) — 파일 tail-follow 로 구독
+# 소비자: Turnaround Booster (예정) — 파일 tail-follow 로 구독
 #
 # 한 줄 = 이벤트 1개:
 #   {ts:        float  epoch 초 (발화 시각),

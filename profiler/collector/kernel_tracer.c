@@ -1,6 +1,6 @@
-// kernel_tracer.c — 내부 시험 확장판 (원본: 내부 시험_kernel_class_230/kernel_tracer.c)
+// kernel_tracer.c — 시험 확장판
 //
-// 내부 시험 CUPTI Activity 트레이서에 KTRACE_FLUSH_MS 주기 플러시 스레드 추가.
+// 시험 CUPTI Activity 트레이서에 KTRACE_FLUSH_MS 주기 플러시 스레드 추가.
 // 4-3/4-4 는 "지속 시계열"이 입력 — 사후 파일이 아니라 실행 중 주기적으로
 // 레코드가 파일로 흘러나오는지(스트리밍 가능성)를 Phase 0 에서 점검한다.
 //
@@ -14,7 +14,7 @@
 //                       ctypes 등으로 ktrace_start() 호출 시점부터 수집
 //                       (prefill 제외한 decode 정상상태만 관측하는 용도)
 //   KTRACE_FLUSH_MS=N   N ms 마다 cuptiActivityFlushAll(0)+fflush — 실행 중
-//                       스트리밍 관측 (미설정 시 내부 시험 과 동일: 종료 시 플러시)
+//                       스트리밍 관측 (미설정 시 과 동일: 종료 시 플러시)
 //   KTRACE_BUF_KB=N     activity 버퍼 크기(KB, 기본 8192). 스트리밍 시 저율
 //                       워크로드는 작게(예: 64) — flag=0 은 완료 버퍼만 내보냄
 //
@@ -33,7 +33,7 @@
 
 /* 기본 8MB. 스트리밍 용도는 KTRACE_BUF_KB 로 줄인다 — flag=0 플러시는
  * "완료된 버퍼"만 내보내므로 저율 워크로드는 버퍼가 작아야 흐른다.
- * (FORCED 플러시는 미완료 레코드를 start=0 으로 내보냄 — 내부 시험 실측 39% → 미사용) */
+ * (FORCED 플러시는 미완료 레코드를 start=0 으로 내보냄 — 실측 39% → 미사용) */
 static size_t buf_size = 8 * 1024 * 1024;
 
 static FILE *out = NULL;
@@ -153,13 +153,13 @@ static void *flusher(void *arg) {
     return NULL;
 }
 
-// [내부 시험] KTRACE_OUT 안의 "%p" 를 pid 로 치환한다.
-//   ★근거: LD_PRELOAD 로 주입하면 컨테이너의 **모든** 프로세스가 이 생성자를
+// KTRACE_OUT 안의 "%p" 를 pid 로 치환한다.
+//   근거: LD_PRELOAD 로 주입하면 컨테이너의 **모든** 프로세스가 이 생성자를
 //   돈다. 파드 command 가 `bash -c "python ...; cat ..."` 이면 bash·python·cat
 //   셋이 같은 KTRACE_OUT 을 fopen(...,"w") 로 열어, 마지막 프로세스가 앞서
-//   수집한 트레이스를 **길이 0 으로 잘라낸다**(내부 시험 1-C 에서 확인).
+//   수집한 트레이스를 **길이 0 으로 잘라낸다**.
 //   CUDA 를 쓰지 않는 프로세스는 빈 파일만 남기므로 수집기는 가장 큰 것을 고른다.
-//   "%p" 가 없으면 종전과 동일하게 동작한다(내부 시험 스크립트 무영향).
+//   "%p" 가 없으면 종전과 동일하게 동작한다(스크립트 무영향).
 static void ktrace_expand_pid(const char *in, char *dst, size_t n) {
     const char *m = strstr(in, "%p");
     if (!m) { snprintf(dst, n, "%s", in); return; }

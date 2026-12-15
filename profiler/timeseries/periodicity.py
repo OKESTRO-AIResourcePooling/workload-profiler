@@ -1,12 +1,12 @@
 """4-3 주기성 검출 — 커널 launch 시계열의 autocorrelation + FFT 교차 확인.
 
-★ 원칙 (내부 시험 제약): 주기 없는 워크로드에 억지 주기 금지 — strength 임계
+원칙 (제약): 주기 없는 워크로드에 억지 주기 금지 — strength 임계
   미달이면 periodic=False 로 정직하게 반환. 임계값은 잠정(관측 6구성 기반)이며
   근거를 반환값 basis 에 명시한다.
 """
 import numpy as np
 
-# 잠정 임계 (내부 시험 실측: 학습/decode strength 0.5~0.9, 버스트 <0.3 — report §2)
+# 잠정 임계 (실측: 학습/decode strength 0.5~0.9, 버스트 <0.3)
 PERIODIC_MIN_STRENGTH = 0.3
 FFT_AGREE_TOL = 0.2          # ACF 주기와 FFT 주기의 상대 오차 허용
 DEFAULT_BIN_S = 0.005
@@ -18,9 +18,9 @@ MAX_BINS = 20_000_000     # 이상 타임스탬프(예: start=0 레코드)로 �
 def bin_events(times_s, dt=DEFAULT_BIN_S):
     """이벤트 시각 리스트 → 고정 폭 bin 카운트 시계열. 반환 (x, t0).
 
-    ★ 타임스탬프 0/음수는 무효 레코드(CUPTI FORCED 플러시의 미완료 레코드
-    등 — 내부 시험 실측)로 보고 제외한다. span 이 MAX_BINS 를 넘으면 입력
-    오염으로 판단하고 거부 (TB 급 배열 할당 사고 방지 — 내부 시험 실사고).
+    타임스탬프 0/음수는 무효 레코드(CUPTI FORCED 플러시의 미완료 레코드
+    등 — 시험 실측)로 보고 제외한다. span 이 MAX_BINS 를 넘으면 입력
+    오염으로 판단하고 거부 (TB 급 배열 할당 사고 방지 — 실사고).
     """
     t = np.asarray(times_s, dtype=float)
     t = t[t > 0]
@@ -116,11 +116,11 @@ def detect_period_scan(candidates, dt=DEFAULT_BIN_S, min_lag_s=0.01,
 
     candidates: {label: 이벤트 시각 리스트}. 용도: 전체 커널 카운트가 평탄한
     워크로드(decode 처럼 균일 파이프라인)에서 시그니처 커널(step 당 고정
-    횟수 발화)의 서브 시계열로 주기를 잡는다 — 내부 시험 실측: decode 전체
+    횟수 발화)의 서브 시계열로 주기를 잡는다 — 시험 실측: decode 전체
     시계열 strength 0.09, 시그니처 서브 시계열로 주기 검출.
-    ★ 억지 주기 아님: 후보가 몇 개든 최종 strength 가 임계(0.3)를 넘어야
+    억지 주기 아님: 후보가 몇 개든 최종 strength 가 임계(0.3)를 넘어야
     periodic=True — 비주기 워크로드는 어떤 서브 시계열도 임계 미달.
-    ★ 선택 규칙(잠정, 내부 시험 실측 근거):
+    선택 규칙(잠정, 실측 근거):
       1) primary(전체 스트림 'all')가 주기면 그것을 채택 — 워크로드 전체
          리듬이 1순위. (개별 커널 서브 시계열은 레이어 수준 미세 주기나
          격-step 발화(2×주기)를 제 주기로 갖는 경우가 있어 단독 신뢰 불가)

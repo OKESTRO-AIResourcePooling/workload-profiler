@@ -1,7 +1,7 @@
 """Phase 1 — 메모리/자원 추정 계산식. 모든 식에 근거를 명시한다.
 
-★ 원칙: 식으로 유도 불가한 항목은 값을 만들지 않고 미추정(None + 사유)으로
-  돌려준다. 모든 결과는 초기 추정값이며 내부 시험-B 실측 보정 대상.
+원칙: 식으로 유도 불가한 항목은 값을 만들지 않고 미추정(None + 사유)으로
+  돌려준다. 모든 결과는 초기 추정값이며 시험 실측 보정 대상.
 
 기호: P=파라미터 수, b=dtype 바이트, B=배치, S=시퀀스 길이,
       L=레이어 수, H=hidden, a=attention heads, tp/pp/dp=병렬 degree
@@ -16,15 +16,15 @@ MB = 1024 * 1024
 GB = 1024 * MB
 
 # ─────────────────────────────────────────────────────────────────────
-# 잠정 상수 (전부 내부 시험-B 실측 보정 대상)
+# 잠정 상수 (전부 실측 보정 대상)
 # ─────────────────────────────────────────────────────────────────────
 
 # CUDA context + cuBLAS/cuDNN 핸들·workspace 의 프로세스당 고정 오버헤드.
-# 근거: 내부 시험-B 실측 (2026-07-03, 노드 230 A6000, driver 575.64.03,
+# 근거: 시험 실측 (2026-07-03, 구 시험 노드 A6000, driver 575.64.03,
 # torch 2.9.0+cu128) — 프로세스 7개에서 nvidia-smi 프로세스 메모리 −
 # max_reserved = 314~330MB 로 일관. 관측 상한 330 채택 (장비/드라이버 의존값,
 # 다른 스택에서는 재실측 필요).
-CUDA_CONTEXT_OVERHEAD_MB = 330          # measured — 내부 시험B_estimate_calibration_230
+CUDA_CONTEXT_OVERHEAD_MB = 330          # measured — 내부 기록
 
 # Adam(mixed precision) 학습 시 파라미터당 모델 상태 바이트.
 # 근거: Rajbhandari et al. 2020 (ZeRO) — fp16 weight(2) + fp16 grad(2)
@@ -32,13 +32,13 @@ CUDA_CONTEXT_OVERHEAD_MB = 330          # measured — 내부 시험B_estimate_c
 #       fp32 학습도 w(4)+g(4)+m(4)+v(4) = 16 으로 동일.
 ADAM_BYTES_PER_PARAM = 16
 
-# CNN 활성값 실측 테이블 (MB/sample) — 식 부재 항목의 실측 보완 (내부 시험-B §5-7).
-# 근거: 내부 시험-B 실측 (노드 230 A6000, 입력 3×224×224):
+# CNN 활성값 실측 테이블 (MB/sample) — 식 부재 항목의 실측 보완.
+# 근거: 시험 실측 (구 시험 노드 A6000, 입력 3×224×224):
 #   resnet50 train fp32: b=32→2601MB, b=64→5255MB (81.3/82.1 MB/sample —
 #     배치 선형성 b64/b32=2.02 로 확인) → 82.1 채택 (상한)
 #   resnet50 infer fp16: b=64→373MB → 5.83 MB/sample
 # activation = max_alloc − weights − grads − opt_states 로 산출.
-# ★ 실측된 (모델, 모드, dtype) 조합만 수록 — 그 외 조합은 외삽하지 않고 미추정 유지.
+# 실측된 (모델, 모드, dtype) 조합만 수록 — 그 외 조합은 외삽하지 않고 미추정 유지.
 CNN_ACTIVATION_MB_PER_SAMPLE = {
     ("resnet50", "training", "fp32"): 82.1,
     ("resnet50", "inference", "fp16"): 5.83,
@@ -58,10 +58,10 @@ def cnn_activation_bytes(model_name: str, mode: str, dtype: str,
     return per_sample * batch * MB
 
 
-# quota 여유 마진 (내부 시험-B §5-6) — allocator fragmentation(reserved−allocated)
+# quota 여유 마진 — allocator fragmentation(reserved−allocated)
 # 실측 상한 포락선. 근거: 워크로드 6개 실측 141~753MB, 비율은 소형일수록 커짐
 # (bert 30% ~ opt-6.7b 2%). margin = clamp(0.15×est, 256, 1024) 가 전 관측 포괄.
-# ★ n=6 포락선 — provisional. allocator 정책(torch caching) 의존.
+# n=6 포락선 — provisional. allocator 정책(torch caching) 의존.
 QUOTA_MARGIN_RATIO = 0.15
 QUOTA_MARGIN_MIN_MB = 256
 QUOTA_MARGIN_MAX_MB = 1024
@@ -73,7 +73,7 @@ def quota_margin_mb(est_mem_mb: int) -> int:
                    max(QUOTA_MARGIN_MIN_MB, QUOTA_MARGIN_RATIO * est_mem_mb)))
 
 
-# 노드 230 실장비 프로파일 (kraken_shm.py:214 — A6000 SM 84 / lsu catalog 실측 65)
+# 구 시험 노드 실장비 프로파일 (kraken_shm.py:214 — A6000 SM 84 / lsu catalog 실측 65)
 DEVICE_PROFILE = {
     "name": "NVIDIA RTX A6000",
     "mem_mb": 48 * 1024,     # 48 GiB
@@ -173,12 +173,12 @@ def derive_initial_resources(est_mem_mb: int, device: dict = DEVICE_PROFILE) -> 
       lsu_est     = fraction × device_lsu       (LSU catalog 은 디바이스 전체
                     용량만 정의하므로 '디바이스 비율 × LSU' 로 환산 — provisional)
       quota_mb    = est_mem_mb + quota_margin_mb(est)  (마진 = fragmentation
-                    실측 포락선, 내부 시험-B §5-6. context 는 est_mem 에 이미 포함)
+                    실측 포락선, 시험 context 는 est_mem 에 이미 포함)
       token_budget_us = round(fraction × round_duration 기본 100ms)
                     (Track 1-3 의 워크로드별 예산 정책은 동적 분석 몫 —
                      정적 단계는 점유 비율 비례 proxy 만 제공)
 
-    ★ 내부 시험-B 실측 결과: mem_fraction 0.011~0.32 인 워크로드 5종 전부 정상상태
+    시험 실측 결과: mem_fraction 0.011~0.32 인 워크로드 5종 전부 정상상태
       GPU util 96~100% — 메모리 비율은 SM "수요"를 예측하지 못한다 (반증 확인).
       따라서 sm_init/lsu_est/token_budget 은 자원 요구 추정이 아니라 멀티테넌트
       초기 배분 시드(디바이스 지분 비례)로만 유효. SLO 기반 산정은 동적 분석

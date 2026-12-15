@@ -8,7 +8,7 @@ keti.re.kr/gpu-slice)와 동일한 keti.re.kr/ 를 사용한다.
   향후 별도 워크로드 디스크립터(YAML 등)는 WorkloadSpec 을 생산하는
   다른 parse_* 함수로 추가하면 estimator 는 무변경.
 
-필수/기본값 정책 (내부 시험_A.md Phase 0-2):
+필수/기본값 정책 (.md Phase 0-2):
   - model 또는 params 중 하나는 필수 → 둘 다 없으면 거부(SpecError).
     (메모리 추정의 기저인 파라미터 수를 알 방법이 없음)
   - workload-type 필수 → 없으면 거부. (training/inference 는 메모리 식이

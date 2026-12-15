@@ -10,7 +10,7 @@
    classification: COMPUTE_BOUND|MEMORY_BOUND|MIXED|UNKNOWN,
    prefill_decode_hint: prefill|decode|n/a, confidence}
 
-분류 임계 (잠정 — 시간 점유 기반, 근거는 report Phase 2):
+분류 임계 (잠정 — 시간 점유 기반, 근거는 시험 기록):
   compute_memory_ratio = compute 시간 / (compute+memory 시간)
   ≥0.6 → COMPUTE_BOUND, ≤0.4 → MEMORY_BOUND, 그 외 MIXED.
   UNCERTAIN 시간 점유 >0.2 → confidence LOW (분류 근거 부족을 정직하게 표기).
@@ -25,7 +25,7 @@ from .patterns import classify_kernel_name
 
 SCHEMA_VERSION = 1
 
-# 잠정 임계값 — 시간 점유 기반 (내부 시험 report Phase 2 에 근거 기록)
+# 잠정 임계값 — 시간 점유 기반 (Phase 2 에 근거 기록)
 COMPUTE_BOUND_MIN_RATIO = 0.6
 MEMORY_BOUND_MAX_RATIO = 0.4
 UNCERTAIN_LOW_CONF_SHARE = 0.2
@@ -205,7 +205,7 @@ def validate_output(o):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Trace Analyzer 4-2 커널 분류 (내부 시험)")
+    ap = argparse.ArgumentParser(description="Trace Analyzer 4-2 커널 분류")
     ap.add_argument("--trace", required=True, help="kernel_tracer 트레이스 파일")
     ap.add_argument("--logical-unit-id", required=True)
     ap.add_argument("--top", type=int, default=10)

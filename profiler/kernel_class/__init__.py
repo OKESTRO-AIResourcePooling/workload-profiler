@@ -1,4 +1,4 @@
-"""Trace Analyzer 4-2 — 커널 분류 엔진 (동적 관측, 내부 시험).
+"""Trace Analyzer 4-2 — 커널 분류 엔진 (동적 관측).
 
 CUPTI Activity 트레이스(커널명·GPU 실행시간·grid/block)를 입력으로
 상위 커널 식별 + Compute/Memory 분류를 산출한다.
