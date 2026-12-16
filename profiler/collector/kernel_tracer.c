@@ -1,8 +1,7 @@
-// kernel_tracer.c — 시험 확장판
+// kernel_tracer.c — CUPTI Activity 커널 트레이서
 //
-// 시험 CUPTI Activity 트레이서에 KTRACE_FLUSH_MS 주기 플러시 스레드 추가.
-// 4-3/4-4 는 "지속 시계열"이 입력 — 사후 파일이 아니라 실행 중 주기적으로
-// 레코드가 파일로 흘러나오는지(스트리밍 가능성)를 Phase 0 에서 점검한다.
+// KTRACE_FLUSH_MS 주기 플러시 스레드를 포함함 — 주기성 검출 · 종료 감지는 지속 시계열을 입력으로 사용하므로
+// 종료 후 파일이 아니라 실행 중 주기적으로 레코드를 파일로 출력함 (스트리밍 관측)
 //
 // 출력(KTRACE_OUT, 기본 stderr): 파이프 구분 텍스트, 한 줄 = 레코드 1개
 //   K|start_ns|dur_ns|gridX,gridY,gridZ|blockX,blockY,blockZ|stream|regs|smem|name(mangled)
@@ -13,8 +12,8 @@
 //   KTRACE_DEFER=1      시작 시 수집 비활성 — 프로세스 내에서
 //                       ctypes 등으로 ktrace_start() 호출 시점부터 수집
 //                       (prefill 제외한 decode 정상상태만 관측하는 용도)
-//   KTRACE_FLUSH_MS=N   N ms 마다 cuptiActivityFlushAll(0)+fflush — 실행 중
-//                       스트리밍 관측 (미설정 시 과 동일: 종료 시 플러시)
+//   KTRACE_FLUSH_MS=N   N ms 마다 cuptiActivityFlushAll(0) + fflush — 실행 중 스트리밍 관측
+//                       (미설정 시 종료 시에만 플러시)
 //   KTRACE_BUF_KB=N     activity 버퍼 크기(KB, 기본 8192). 스트리밍 시 저율
 //                       워크로드는 작게(예: 64) — flag=0 은 완료 버퍼만 내보냄
 //
@@ -31,9 +30,9 @@
 #include <unistd.h>
 #include <cupti.h>
 
-/* 기본 8MB. 스트리밍 용도는 KTRACE_BUF_KB 로 줄인다 — flag=0 플러시는
- * "완료된 버퍼"만 내보내므로 저율 워크로드는 버퍼가 작아야 흐른다.
- * (FORCED 플러시는 미완료 레코드를 start=0 으로 내보냄 — 실측 39% → 미사용) */
+/* 기본 8MB. 스트리밍 용도는 KTRACE_BUF_KB 로 줄임 — flag=0 플러시는 완료된 버퍼만 내보내므로
+ * 저율 워크로드는 버퍼가 작아야 레코드가 출력됨
+ * (FORCED 플러시는 미완료 레코드를 start=0 으로 내보내므로 사용하지 않음) */
 static size_t buf_size = 8 * 1024 * 1024;
 
 static FILE *out = NULL;
@@ -142,9 +141,9 @@ static void *flusher(void *arg) {
         struct timespec ts = {ms / 1000, (ms % 1000) * 1000000L};
         nanosleep(&ts, NULL);
         if (!flusher_run) break;
-        /* flag=0: 완료된 버퍼만 — 미완료 레코드(start=0) 유출 없음.
-         * 저율 워크로드는 KTRACE_BUF_KB 로 버퍼를 줄여 흐르게 한다.
-         * (FORCED 는 gpt2 실측에서 레코드 39% 가 start=0 — 채택 안 함) */
+        /* flag=0: 완료된 버퍼만 출력 — 미완료 레코드(start=0)가 섞이지 않음
+         * 저율 워크로드는 KTRACE_BUF_KB 로 버퍼를 줄여 출력되게 함
+         * (FORCED 플러시는 미완료 레코드가 섞이므로 사용하지 않음) */
         cuptiActivityFlushAll(0);
         pthread_mutex_lock(&mu);
         if (out) fflush(out);
@@ -153,13 +152,12 @@ static void *flusher(void *arg) {
     return NULL;
 }
 
-// KTRACE_OUT 안의 "%p" 를 pid 로 치환한다.
-//   근거: LD_PRELOAD 로 주입하면 컨테이너의 **모든** 프로세스가 이 생성자를
-//   돈다. 파드 command 가 `bash -c "python ...; cat ..."` 이면 bash·python·cat
-//   셋이 같은 KTRACE_OUT 을 fopen(...,"w") 로 열어, 마지막 프로세스가 앞서
-//   수집한 트레이스를 **길이 0 으로 잘라낸다**.
-//   CUDA 를 쓰지 않는 프로세스는 빈 파일만 남기므로 수집기는 가장 큰 것을 고른다.
-//   "%p" 가 없으면 종전과 동일하게 동작한다(스크립트 무영향).
+// KTRACE_OUT 안의 "%p" 를 pid 로 치환함
+//   LD_PRELOAD 로 주입하면 컨테이너의 모든 프로세스가 이 생성자를 실행함
+//   파드 command 가 `bash -c "python ...; cat ..."` 이면 세 프로세스가 같은 KTRACE_OUT 을 fopen(...,"w") 로 열어
+//   마지막 프로세스가 앞서 수집한 트레이스를 지우게 됨
+//   CUDA 를 쓰지 않는 프로세스는 빈 파일만 남기므로 수집기는 가장 큰 파일을 선택함
+//   "%p" 가 없으면 기존과 같이 동작함
 static void ktrace_expand_pid(const char *in, char *dst, size_t n) {
     const char *m = strstr(in, "%p");
     if (!m) { snprintf(dst, n, "%s", in); return; }

@@ -1,4 +1,4 @@
-"""트레이스 파싱 → 상위 커널 랭킹 → Compute/Memory 분류 → 4-2 출력 스키마.
+"""트레이스 파싱 → 상위 커널 랭킹 → Compute / Memory 분류 → 분류 출력 스키마.
 
 입력: kernel_tracer.so(CUPTI Activity API) 가 남긴 파이프 구분 트레이스
   K|start_ns|dur_ns|gx,gy,gz|bx,by,bz|stream|regs|smem|name
@@ -10,10 +10,10 @@
    classification: COMPUTE_BOUND|MEMORY_BOUND|MIXED|UNKNOWN,
    prefill_decode_hint: prefill|decode|n/a, confidence}
 
-분류 임계 (잠정 — 시간 점유 기반, 근거는 시험 기록):
-  compute_memory_ratio = compute 시간 / (compute+memory 시간)
-  ≥0.6 → COMPUTE_BOUND, ≤0.4 → MEMORY_BOUND, 그 외 MIXED.
-  UNCERTAIN 시간 점유 >0.2 → confidence LOW (분류 근거 부족을 정직하게 표기).
+분류 임계 (잠정 — 시간 점유 기반):
+  compute_memory_ratio = compute 시간 / (compute + memory 시간)
+  ≥ 0.6 → COMPUTE_BOUND, ≤ 0.4 → MEMORY_BOUND, 그 외 MIXED
+  UNCERTAIN 시간 점유 > 0.2 → confidence LOW (분류 근거 부족을 표시)
 """
 import argparse
 import json
@@ -25,7 +25,7 @@ from .patterns import classify_kernel_name
 
 SCHEMA_VERSION = 1
 
-# 잠정 임계값 — 시간 점유 기반 (Phase 2 에 근거 기록)
+# 잠정 임계값 — 시간 점유 기반
 COMPUTE_BOUND_MIN_RATIO = 0.6
 MEMORY_BOUND_MAX_RATIO = 0.4
 UNCERTAIN_LOW_CONF_SHARE = 0.2
@@ -97,11 +97,11 @@ def aggregate(kernels):
 
 def summarize(trace_path, logical_unit_id, top_n=10, sm_total=84,
               workload_type=None):
-    """트레이스 → 4-2 출력 dict (schema v1).
+    """트레이스 → 분류 출력 dict (schema v1).
 
     workload_type: "inference"|"training"|"batch"|None.
-    prefill/decode 힌트는 LLM 추론 국면 시그니처라 inference 에만 산출 —
-    학습 GEMM 지배 트레이스에 'prefill' 을 붙이는 오독을 막는다.
+    prefill / decode 힌트는 LLM 추론 국면 시그니처이므로 inference 에만 산출함
+    (학습 트레이스의 GEMM 지배를 prefill 로 잘못 표시하지 않도록 함).
     """
     tr = parse_trace(trace_path)
     kernels = tr["kernels"]
@@ -144,7 +144,7 @@ def summarize(trace_path, logical_unit_id, top_n=10, sm_total=84,
         elif prefill_sig >= PREFILL_SIG_MIN and decode_sig < DECODE_SIG_ABSENT:
             hint = "prefill"
 
-    # 상위 커널의 grid 크기 → SM 점유 힌트 (SLO 없이 가능한 선까지 — ①)
+    # 상위 커널의 grid 크기 → SM 점유 힌트 (SLO 없이 가능한 범위)
     top = rows[:top_n]
     for r in top:
         r["sm_fill_hint"] = ("full" if r["avg_blocks"] >= sm_total

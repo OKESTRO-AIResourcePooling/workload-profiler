@@ -1,8 +1,7 @@
-// occ_calc — 이론 SM occupancy 계산기 (Phase 0).
+// occ_calc — 이론 SM occupancy 계산기
 //
-// 공식 구현 사용: NVIDIA CUDA Toolkit 의 cuda_occupancy.h
-// (cudaOccMaxActiveBlocksPerMultiprocessor — CUDA Occupancy Calculator 의
-//  참조 구현, 임의 근사 없음). 장치 속성은 cudaGetDeviceProperties 실값.
+// NVIDIA CUDA Toolkit 의 cuda_occupancy.h 사용
+// (cudaOccMaxActiveBlocksPerMultiprocessor — CUDA Occupancy Calculator 참조 구현). 장치 속성은 cudaGetDeviceProperties 값
 //
 // usage: occ_calc <device_idx>
 //   stdin  줄마다: <block_threads> <regs_per_thread> <smem_bytes>
@@ -41,9 +40,8 @@ int main(int argc, char **argv) {
 
     cudaOccDeviceState state;
     memset(&state, 0, sizeof(state));
-    // carveout=MAX_SHARED: 런타임은 커널의 smem 요구에 맞춰 carveout 을 자동
-    // 상향하므로, 이론 occupancy 는 "필요 smem 이 확보된다" 가정이 물리적으로
-    // 맞다 (0-init 은 MAX_L1=shared 최소로 해석되어 과소평가 — 실측 확인).
+    // carveout=MAX_SHARED: 런타임은 커널의 smem 요구에 맞춰 carveout 을 자동으로 늘리므로,
+    //   이론 occupancy 계산에서 필요 smem 확보를 가정하는 것이 맞음 (0 초기값은 shared 최소로 해석되어 과소 평가됨)
     state.carveoutConfig = SHAREDMEM_CARVEOUT_MAX_SHARED;
     state.cacheConfig = CACHE_PREFER_SHARED;
 

@@ -1,22 +1,18 @@
-"""Phase 0 — K8s Pod annotation 스키마 정의 + 파서.
+"""K8s Pod annotation 스키마 정의 + 파서.
 
-네임스페이스는 기존 device-plugin의 Extended Resource(keti.re.kr/lsu,
-keti.re.kr/gpu-slice)와 동일한 keti.re.kr/ 를 사용한다.
+네임스페이스는 device-plugin 의 Extended Resource(keti.re.kr/lsu, keti.re.kr/gpu-slice)와 같은 keti.re.kr/ 를 사용함.
 
-파서 인터페이스 분리 원칙:
+파서 인터페이스 분리:
   annotation dict → WorkloadSpec (중립 표현) → estimator
-  향후 별도 워크로드 디스크립터(YAML 등)는 WorkloadSpec 을 생산하는
-  다른 parse_* 함수로 추가하면 estimator 는 무변경.
+  다른 워크로드 디스크립터(YAML 등)는 WorkloadSpec 을 생성하는 parse_* 함수만 추가하면 되며 estimator 는 그대로 사용함.
 
-필수/기본값 정책 (.md Phase 0-2):
-  - model 또는 params 중 하나는 필수 → 둘 다 없으면 거부(SpecError).
-    (메모리 추정의 기저인 파라미터 수를 알 방법이 없음)
-  - workload-type 필수 → 없으면 거부. (training/inference 는 메모리 식이
-    수 배 다르므로 보수적 기본값이 존재하지 않음)
-  - dtype 기본 fp32 (보수적 = 가장 큰 dtype → 과대추정 쪽으로 안전)
+필수 / 기본값 정책:
+  - model 또는 params 중 하나는 필수 → 둘 다 없으면 거부 (SpecError)
+    (메모리 추정의 기초인 파라미터 수를 알 수 없음)
+  - workload-type 필수 → 없으면 거부 (training / inference 는 메모리 식이 크게 달라 보수적 기본값이 없음)
+  - dtype 기본 fp32 (가장 큰 dtype → 과대 추정 쪽으로 안전)
   - batch 기본 1, tp/pp/dp 기본 1
-  - seqlen 기본: 모델 DB의 max_seqlen, DB에 없으면 2048 (근거: 최근
-    decoder LLM 의 일반적 학습 context 하한 — LLaMA-1 2048)
+  - seqlen 기본: 모델 DB 의 max_seqlen, DB 에 없으면 2048 (decoder LLM 의 일반적인 학습 context 하한)
 """
 from dataclasses import dataclass, field, asdict
 from typing import Optional
@@ -51,7 +47,7 @@ DEFAULT_SEQLEN = 2048
 
 
 class SpecError(ValueError):
-    """필수 필드 누락/값 오류 — 정책상 보수적 추정이 불가능해 거부하는 경우."""
+    """필수 필드 누락 / 값 오류 — 보수적 추정이 불가능해 거부하는 경우."""
 
 
 @dataclass
@@ -92,7 +88,7 @@ def parse_param_count(text) -> int:
 
 
 def _get(ann: dict, key: str):
-    """prefix 유/무 모두 허용해 annotation 값을 꺼낸다."""
+    """prefix 유무와 관계없이 annotation 값을 조회함."""
     return ann.get(ANNOTATION_PREFIX + key, ann.get(key))
 
 

@@ -1,18 +1,16 @@
-"""phase_online — 온라인 국면 감지 (Trace Analyzer 4-2/4-4 온라인화).
+"""phase_online — 온라인 국면 감지.
 
-입력: kernel_tracer(CUPTI Activity, 시험 스트리밍 모드 — 작은 버퍼 회전 +
-완료 버퍼만 주기 플러시)가 실행 중 계속 append 하는 트레이스 파일.
-tail-follow 로 새 레코드를 읽어 슬라이딩 윈도(GPU 시간 기준)에 유지하고,
-주기적으로 국면을 판정한다.
+입력: kernel_tracer(CUPTI Activity, 스트리밍 모드 — 작은 버퍼 회전 + 완료 버퍼만 주기 플러시)가
+실행 중 계속 추가하는 트레이스 파일.
+tail-follow 로 새 레코드를 읽어 슬라이딩 윈도(GPU 시간 기준)에 유지하고, 주기적으로 국면을 판정함.
 
-국면 라벨 (실측 시그니처 근거):
-  PREFILL         GEMM 지배(C/M ≥ 0.55) + KV-append(Cat) 부재   
-  DECODE          gemv/splitkv 지배 (memory-bound b=1 decode)   
-  DECODE_BATCHED  GEMM 지배 + KV-append(Cat) 존재 = b≥4 반전    
-  MIXED / IDLE    중간 / 윈도 내 커널 없음·희소
+국면 라벨 (커널 시그니처 기반):
+  PREFILL         GEMM 지배(C/M ≥ 0.55) + KV-append(Cat) 없음
+  DECODE          gemv/splitkv 지배 (memory-bound b=1 decode)
+  DECODE_BATCHED  GEMM 지배 + KV-append(Cat) 있음 = b ≥ 4 에서 분류 반전
+  MIXED / IDLE    중간 / 윈도 내 커널 없음 · 희소
 
-판정 근거는 전부 커널명 패턴(kernel_class.patterns 재사용) + 윈도 시간 점유 —
-값을 만들지 않고 근거 부족 시 confidence LOW (제약 계승).
+판정 근거는 커널명 패턴(kernel_class.patterns) + 윈도 시간 점유만 사용함 — 근거가 부족하면 confidence LOW.
 """
 import json
 import os
@@ -22,15 +20,15 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from kernel_class.patterns import classify_kernel_name  # noqa: E402
 
-# 판정 임계 (기존 트레이스 4종 오프라인 보정 — calib_offline.py 실측 근거)
-#   prefill(use_cache=True):  cm 0.911, cat_share 0.025  ← cat 은 prefill 에도 존재!
+# 판정 임계 (측정 트레이스 4종으로 보정)
+#   prefill(use_cache=True):  cm 0.911, cat_share 0.025  (cat 은 prefill 에도 존재함)
 #   decode b=1:               gemv_share 0.87
 #   decode b=4/8:             cm 0.645/0.663, cat_share 0.213/0.317
-# → GEMM 지배 윈도의 prefill vs batched-decode 판별은 cat_share(0.025 vs 0.21+,
-#   자릿수 차이) + cm(0.91 vs 0.62~0.66) 이중 기준.
+# → GEMM 지배 윈도의 prefill / batched-decode 판별은 cat_share(0.025 vs 0.21 이상, 자릿수 차이)
+#   + cm(0.91 vs 0.62~0.66) 이중 기준 사용
 GEMV_SHARE_DECODE = 0.30      # gemv+splitkv 시간 점유 ≥ 0.30 → DECODE
 CAT_SHARE_MARKER = 0.08       # KV-append(Cat) 시간 점유 ≥ 8% → batched-decode 마커
-CM_PREFILL = 0.80             # C/(C+M) ≥ 0.80 → cat 여부 무관 PREFILL (실측 0.911)
+CM_PREFILL = 0.80             # C/(C+M) ≥ 0.80 → cat 여부 무관 PREFILL (측정 0.911)
 CM_HIGH = 0.55                # C/(C+M) ≥ 0.55 → compute 지배
 CM_LOW = 0.45
 MIN_KERNELS = 30              # 윈도 최소 커널 수 (미만 = 신뢰 불가/IDLE 판단 재료)
@@ -121,7 +119,7 @@ class PhaseDetector:
                 return
             start, dur = int(p[1]), int(p[2])
             self.n_seen += 1
-            if start == 0:                  # 시험 손상 레코드 가드
+            if start == 0:                  # 손상 레코드 제외
                 self.n_zero_start += 1
                 return
             self.records.append((start, dur, p[8]))
@@ -190,7 +188,7 @@ def follow_trace(path, poll_s=0.05, stop_check=None):
 
 
 def build_output(logical_unit_id, events, health, window_s, confirm):
-    """4-2/4-4 공통 규약(schema_version=1, source, confidence, basis) 준수 요약."""
+    """공통 출력 규약(schema_version=1, source, confidence, basis) 요약."""
     transitions = [e["transition"] for e in events if "transition" in e]
     return {
         "schema_version": 1, "source": "phase_online",

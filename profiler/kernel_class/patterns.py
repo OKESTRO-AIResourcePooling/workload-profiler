@@ -1,18 +1,16 @@
-"""커널명 패턴 DB — Compute/Memory 분류 (근거 명시).
+"""커널명 패턴 DB — Compute / Memory 분류 (근거 명시).
 
-분류 근거는 전부 "커널명 패턴 + roofline 논거"다. 실측 연산강도(FLOP/byte)
-  계측이 아니므로 각 패턴에 논거를 명시하고, 매칭 안 되는 커널은 값을
-  만들지 않고 UNCERTAIN 으로 둔다 (임의 라벨 금지 — 제약).
-  패턴 출처: 시험 실측 트레이스(구 시험 노드, torch 2.9/CUDA 12.9 커널명)
-  + Orion(EuroSys'24)의 compute/memory-bound 커널 구분 관점.
+분류 근거는 "커널명 패턴 + roofline 논거"임 (연산 강도(FLOP/byte) 직접 계측이 아님).
+  - 각 패턴에 논거를 명시하고, 매칭되지 않는 커널은 UNCERTAIN 으로 둠 (임의 라벨 부여 안 함)
+  - 패턴 출처: 측정 트레이스(torch 2.9 / CUDA 12.9 커널명) + Orion(EuroSys'24)의 compute/memory-bound 커널 구분
 
-매칭 순서가 의미를 가진다:
-  1) MEMORY_OVERRIDE — 이름에 gemm 류가 섞여도 구조상 대역폭 지배인 것
-     (예: gemv, flash_fwd_splitkv). COMPUTE 보다 먼저 검사.
-  2) COMPUTE — dense matmul/conv 타일 커널 (fused epilogue 로 relu 등
-     memory 성 이름이 붙어도 GEMM 이 지배 — 예: s1688gemm_relu).
-  3) MEMORY — elementwise/copy/normalization/reduction 류.
-  4) 미매칭 → UNCERTAIN.
+매칭 순서:
+  1) MEMORY_OVERRIDE — 이름에 gemm 류가 포함돼도 구조상 대역폭 지배인 커널
+     (예: gemv, flash_fwd_splitkv). COMPUTE 보다 먼저 검사
+  2) COMPUTE — dense matmul / conv 타일 커널 (fused epilogue 로 relu 등 memory 성 이름이 붙어도
+     GEMM 이 지배 — 예: s1688gemm_relu)
+  3) MEMORY — elementwise / copy / normalization / reduction 류
+  4) 미매칭 → UNCERTAIN
 """
 
 # (패턴, 논거). 패턴은 demangle 된 커널명에 대한 소문자 substring 매칭.
@@ -79,8 +77,8 @@ MEMORY = [
 def classify_kernel_name(name: str):
     """커널명 → ("COMPUTE"|"MEMORY"|"UNCERTAIN", 근거 문자열).
 
-    demangle 된 이름을 기대하지만 mangled 이름도 substring 이 대부분 보존돼
-    동작한다 (cutlass/cudnn/cublas 심볼은 타입명이 문자열에 포함됨).
+    demangle 된 이름을 기대하지만 mangled 이름에도 substring 이 대부분 보존되어 동작함
+    (cutlass / cudnn / cublas 심볼은 타입명이 문자열에 포함됨).
     """
     low = name.lower()
     for pat, why in MEMORY_OVERRIDE:

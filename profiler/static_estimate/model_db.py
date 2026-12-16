@@ -40,13 +40,13 @@ MODEL_DB = {
     "llama2-7b":   _M("llama2-7b", 6_740_000_000, "transformer-decoder", 32, 4096, 32,
                       max_seqlen=4096, source="Touvron et al. 2023b (Llama 2)"),
     # OPT — Zhang et al. 2022 "OPT: Open Pre-trained Transformer Language Models"
-    # (실측 워크로드 — llama-7b 로컬 체크포인트 부재로 동급 아키텍처 대체)
+    # (llama-7b 대신 같은 아키텍처의 공개 체크포인트로 측정)
     "opt-6.7b":    _M("opt-6.7b", 6_700_000_000, "transformer-decoder", 32, 4096, 32,
                       max_seqlen=2048, source="Zhang et al. 2022 (OPT 6.7B)"),
     # BERT — Devlin et al. 2018
     "bert-base":   _M("bert-base", 110_000_000, "transformer-encoder", 12, 768, 12,
                       max_seqlen=512, source="Devlin et al. 2018 (BERT-base)"),
-    # CNN/ViT — 기존 tests/workload_* 벤치마크와 동일 모델
+    # CNN / ViT — 벤치마크 워크로드와 같은 모델
     "resnet50":    _M("resnet50", 25_600_000, "cnn",
                       source="He et al. 2015; torchvision resnet50 25.6M"),
     "efficientnet-b0": _M("efficientnet-b0", 5_300_000, "cnn",

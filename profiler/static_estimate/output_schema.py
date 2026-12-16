@@ -1,22 +1,19 @@
-"""Phase 2 — controller 출력 인터페이스 정의.
+"""controller 출력 인터페이스 정의.
 
-기존 controller API 확인 결과 (탐사):
-  - 등록 진입점은 kraken_controller.py `POST /register`
-    {tenant_id, virtual_sm, virtual_mem_mb, weight} 뿐이며
-    quota/token_budget/confidence 개념은 controller/SHM 에 존재하지 않음.
-  → 따라서 본 모듈이 JSON 출력 스키마를 신규 정의하고, /register 로의
-    필드 매핑(연결 지점)만 문서화한다. 실제 register 호출은 하지 않음.
+  - controller 의 등록 진입점은 `POST /register` {tenant_id, virtual_sm, virtual_mem_mb, weight} 이며,
+    quota / token_budget / confidence 개념은 controller / SHM 에 없음
+  → 본 모듈은 JSON 출력 스키마를 정의하고 /register 로의 필드 매핑만 문서화함 (register 호출은 하지 않음)
 
-/register 매핑 (소비 측 연결 지점):
-  logical_unit_id → tenant_id       (registry.py:46 — 15자 초과분 절단됨)
+/register 매핑:
+  logical_unit_id → tenant_id       (15자 초과분은 잘림)
   est_mem_mb      → virtual_mem_mb  (int, MB)
-  sm_init         → virtual_sm      (int, 물리 SM 개수 단위; mps_pct 는 controller 가 유도)
+  sm_init         → virtual_sm      (int, 물리 SM 개수 단위. mps_pct 는 controller 가 계산)
   priority        → POST /policy/priority {tenant_idx, priority}
-                    (controller 관례: 0=LOW, 1=MED, 2=HIGH — scheduler.py:27-29)
+                    (controller 관례: 0=LOW, 1=MED, 2=HIGH)
   quota_mb / token_budget_us / lsu_est / workload_type / confidence
-                  → 현 controller 미소비. 소비 지점 후보:
-                    quota_mb → libbless mem_quota 명령, token_budget_us → Track 1-1
-                    토큰 예산, lsu_est → device-plugin keti.re.kr/lsu 리소스.
+                  → 현재 controller 에서 사용하지 않음. 사용 후보:
+                    quota_mb → libbless mem_quota 명령, token_budget_us → 시간 예산,
+                    lsu_est → device-plugin keti.re.kr/lsu 자원
 """
 import json
 

@@ -1,12 +1,11 @@
-"""4-3 주기성 검출 — 커널 launch 시계열의 autocorrelation + FFT 교차 확인.
+"""주기성 검출 — 커널 launch 시계열의 autocorrelation + FFT 교차 확인.
 
-원칙 (제약): 주기 없는 워크로드에 억지 주기 금지 — strength 임계
-  미달이면 periodic=False 로 정직하게 반환. 임계값은 잠정(관측 6구성 기반)이며
-  근거를 반환값 basis 에 명시한다.
+원칙: 주기가 없는 워크로드에 주기를 만들어 내지 않음 — strength 임계 미달이면 periodic=False 반환.
+  임계값은 잠정값(측정 6개 구성 기반)이며 근거를 반환값 basis 에 명시함.
 """
 import numpy as np
 
-# 잠정 임계 (실측: 학습/decode strength 0.5~0.9, 버스트 <0.3)
+# 잠정 임계 (측정: 학습 / decode strength 0.5~0.9, 버스트 < 0.3)
 PERIODIC_MIN_STRENGTH = 0.3
 FFT_AGREE_TOL = 0.2          # ACF 주기와 FFT 주기의 상대 오차 허용
 DEFAULT_BIN_S = 0.005
@@ -18,9 +17,8 @@ MAX_BINS = 20_000_000     # 이상 타임스탬프(예: start=0 레코드)로 �
 def bin_events(times_s, dt=DEFAULT_BIN_S):
     """이벤트 시각 리스트 → 고정 폭 bin 카운트 시계열. 반환 (x, t0).
 
-    타임스탬프 0/음수는 무효 레코드(CUPTI FORCED 플러시의 미완료 레코드
-    등 — 시험 실측)로 보고 제외한다. span 이 MAX_BINS 를 넘으면 입력
-    오염으로 판단하고 거부 (TB 급 배열 할당 사고 방지 — 실사고).
+    타임스탬프 0 / 음수는 무효 레코드(CUPTI 강제 플러시의 미완료 레코드 등)로 보고 제외함.
+    span 이 MAX_BINS 를 넘으면 입력 오류로 판단하고 거부함 (과도한 배열 할당 방지).
     """
     t = np.asarray(times_s, dtype=float)
     t = t[t > 0]
@@ -49,11 +47,10 @@ def _autocorr(x):
 def detect_period(x, dt, min_lag_s=0.01, max_lag_s=10.0):
     """bin 시계열 → 주기 판정.
 
-    방법: ACF 의 첫 zero-crossing 이후 구간에서 "최대 peak 의 80% 이상인
-    가장 이른 peak" 채택 — 주기 신호의 ACF 는 주기 배수마다 비슷한 높이의
-    peak 을 갖므로 전역 최대만 취하면 임의 배수를 주기로 오인한다
-    (기본 주파수 우선). zero-crossing 시작은 단일 버스트의 단거리
-    자기상관 오인 방지. FFT 지배 주파수로 교차 확인 (1x/0.5x/2x 허용).
+    방법: ACF 의 첫 zero-crossing 이후 구간에서 "최대 peak 의 80% 이상인 가장 이른 peak" 채택
+      - 주기 신호의 ACF 는 주기 배수마다 비슷한 높이의 peak 을 가지므로, 전역 최대만 쓰면 배수를 주기로 오인함 (기본 주파수 우선)
+      - zero-crossing 이후부터 찾는 것은 단일 버스트의 단거리 자기상관 오인 방지
+      - FFT 지배 주파수로 교차 확인 (1x / 0.5x / 2x 허용)
     """
     acf = _autocorr(x)
     n = len(acf)
@@ -112,22 +109,17 @@ def detect_period(x, dt, min_lag_s=0.01, max_lag_s=10.0):
 
 def detect_period_scan(candidates, dt=DEFAULT_BIN_S, min_lag_s=0.01,
                        max_lag_s=10.0):
-    """여러 후보 시계열 중 최고 strength 의 주기 채택.
+    """여러 후보 시계열 중 strength 가 가장 높은 주기 채택.
 
-    candidates: {label: 이벤트 시각 리스트}. 용도: 전체 커널 카운트가 평탄한
-    워크로드(decode 처럼 균일 파이프라인)에서 시그니처 커널(step 당 고정
-    횟수 발화)의 서브 시계열로 주기를 잡는다 — 시험 실측: decode 전체
-    시계열 strength 0.09, 시그니처 서브 시계열로 주기 검출.
-    억지 주기 아님: 후보가 몇 개든 최종 strength 가 임계(0.3)를 넘어야
-    periodic=True — 비주기 워크로드는 어떤 서브 시계열도 임계 미달.
-    선택 규칙(잠정, 실측 근거):
-      1) primary(전체 스트림 'all')가 주기면 그것을 채택 — 워크로드 전체
-         리듬이 1순위. (개별 커널 서브 시계열은 레이어 수준 미세 주기나
-         격-step 발화(2×주기)를 제 주기로 갖는 경우가 있어 단독 신뢰 불가)
-      2) 아니면 주기 인정된 서브 후보들의 주기를 15% 허용으로 군집화해
-         "가장 많은 커널이 합의한 주기" 채택 (step 마다 발화하는 커널이
-         다수 — 격step/서브구조 커널은 소수라 걸러짐).
-      3) 주기 후보가 없으면 최대 strength 결과를 periodic=False 로 반환.
+    candidates: {label: 이벤트 시각 리스트}
+      전체 커널 카운트가 평탄한 워크로드(decode 처럼 균일한 파이프라인)는 시그니처 커널
+      (step 당 고정 횟수 실행)의 서브 시계열로 주기를 검출함
+    최종 strength 가 임계(0.3)를 넘어야 periodic=True — 비주기 워크로드는 어떤 서브 시계열도 임계에 미달함
+    선택 규칙 (잠정):
+      1) primary(전체 스트림 'all')가 주기이면 우선 채택
+         (개별 커널 서브 시계열은 레이어 수준 미세 주기나 격 step 실행(2×주기)을 주기로 가질 수 있어 단독으로 신뢰하지 않음)
+      2) 아니면 주기로 인정된 서브 후보들의 주기를 ±15% 범위로 군집화해 가장 많은 커널이 합의한 주기 채택
+      3) 주기 후보가 없으면 strength 최대 결과를 periodic=False 로 반환
     """
     primary = "all"
     results, best_any = [], None
@@ -168,12 +160,12 @@ def detect_period_scan(candidates, dt=DEFAULT_BIN_S, min_lag_s=0.01,
 
 
 def mem_peak_analysis(t, alloc_mb, period_s, t_now=None):
-    """주기 내 메모리 피크의 반복성 → 피크 크기·위상·다음 피크 예측.
+    """주기 내 메모리 피크의 반복성 → 피크 크기 · 위상 · 다음 피크 예측.
 
-    t: 샘플 시각(s), alloc_mb: 할당 메모리 시계열, period_s: 4-3 검출 주기.
-    각 주기 창의 최대값을 피크로 보고, (a) 피크 크기 안정성, (b) 피크 간격의
-    주기 일치, (c) 마지막 피크 + 주기 = 다음 피크 예측을 산출.
-    예측 검증: 각 피크를 "직전 피크 + 주기"로 예측했을 때 오차 중앙값.
+    t: 샘플 시각(s), alloc_mb: 할당 메모리 시계열, period_s: 검출된 주기.
+    각 주기 구간의 최대값을 피크로 보고 (a) 피크 크기 안정성, (b) 피크 간격의 주기 일치,
+    (c) 마지막 피크 + 주기 = 다음 피크 예측을 산출함.
+    예측 검증: 각 피크를 "직전 피크 + 주기"로 예측했을 때의 오차 중앙값.
     """
     t = np.asarray(t, dtype=float)
     a = np.asarray(alloc_mb, dtype=float)

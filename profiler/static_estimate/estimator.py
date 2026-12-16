@@ -19,9 +19,8 @@ from . import formulas
 from .formulas import MB, MemEstimate
 from .output_schema import OUTPUT_SCHEMA_VERSION, validate_output, to_json
 
-# annotation workload-type → 커널 특성 분류 (기존 policy_schema 라벨 재사용)
-# 근거: PROJECT_CONTEXT Agent AI 태깅 — training=Compute·주기적,
-#       inference(decode 지배 가정)=Memory·버스트, batch=best-effort(혼합 가정)
+# annotation workload-type → 커널 특성 분류 (policy_schema 라벨 사용)
+#   training = Compute · 주기적, inference(decode 지배 가정) = Memory · 버스트, batch = best-effort(혼합 가정)
 WORKLOAD_TYPE_MAP = {
     "training": "COMPUTE_BOUND",
     "inference": "MEMORY_BOUND",
@@ -48,7 +47,7 @@ def _default_priority(spec: WorkloadSpec) -> int:
     if spec.workload_type == "batch":
         return PRIORITY_MAP["bg"]
     if spec.workload_type == "inference" and spec.target_slo:
-        # SLO 가 명시된 추론은 지연 민감 → HIGH (Track 2-2 Urgent 대응 지점)
+        # SLO 가 명시된 추론은 지연 민감 → HIGH (Urgent 등급 대응)
         return PRIORITY_MAP["urgent"]
     return PRIORITY_MAP["normal"]
 
@@ -92,8 +91,8 @@ def estimate_memory(spec: WorkloadSpec, arch, inverted: bool) -> MemEstimate:
             m.assumptions.append("CNN — KV 캐시 해당 없음, KV=0")
         else:
             m.unestimated["kv_cache"] = "아키텍처(L,H,heads) 불명 — 식 적용 불가"
-        # 추론 활성값: CNN 은 실측 테이블로 보완, 그 외는 식 부재 → 미추정
-        # (실측: decoder LLM 은 weights+KV 대비 ~1.6% 로 소규모 — 미추정 타당)
+        # 추론 활성값: CNN 은 측정 테이블로 보완, 그 외는 식이 없으므로 미추정
+        #   (decoder LLM 은 weights + KV 대비 약 1.6% 로 작아 미추정이 타당함)
         act = None
         if arch is not None and arch.family == "cnn":
             act = formulas.cnn_activation_bytes(arch.name, "inference",
@@ -161,11 +160,9 @@ def estimate(annotations: dict) -> dict:
 
     # confidence 판정 (policy_schema 의 LOW/HIGH 관례):
     #   HIGH = DB 아키텍처 + dtype 명시 + 주요 항목 미추정 없음
-    #   LOW  = 역산/미등록 모델, dtype 기본값 사용, 주요 미추정 존재
-    # 예외: 추론의 activation 미추정은 KV 외 transient buffer 로 weight/KV 대비
-    #       소규모라 강등 요인에서 제외. 시험 실측: decoder LLM(opt-6.7b) 222MB
-    #       (총량의 1.6%) — 타당. 단 소형 encoder(bert-base b=32)는 281MB 로
-    #       weights(208MB)와 동급이나 절대량이 작아 예외 유지 (경계는 Track 4-2)
+    #   LOW  = 역산 / 미등록 모델, dtype 기본값 사용, 주요 미추정 존재
+    # 예외: 추론의 activation 미추정은 weight / KV 대비 작은 transient buffer 이므로 강등 요인에서 제외함
+    #   (decoder LLM 은 총량의 약 1.6%, 소형 encoder 는 weights 와 비슷하나 절대량이 작음)
     critical_unest = {k: v for k, v in mem.unestimated.items()
                       if not (k == "activation"
                               and spec.workload_type in ("inference", "batch"))}
@@ -177,7 +174,7 @@ def estimate(annotations: dict) -> dict:
     def _mb(x):
         return None if x is None else math.ceil(x / MB)
 
-    tenant_id = spec.logical_unit_id[:15]   # registry.py:46 절단 한계 선반영
+    tenant_id = spec.logical_unit_id[:15]   # 등록 ID 길이 한계 반영
 
     out = {
         "schema_version": OUTPUT_SCHEMA_VERSION,
@@ -208,7 +205,7 @@ def estimate(annotations: dict) -> dict:
         "note": "초기 추정값(정적) — 시험 실측 보정 대상. 확정값 아님.",
     }
     errs = validate_output(out)
-    if errs:   # 내부 불변식 — 스키마와 조립 코드가 어긋나면 즉시 드러낸다
+    if errs:   # 내부 불변식 — 스키마와 조립 코드가 어긋나면 즉시 오류
         raise AssertionError(f"output schema violation: {errs}")
     return out
 

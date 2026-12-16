@@ -1,20 +1,19 @@
 #!/usr/bin/env python3
-"""분류엔진 v2 — 공간(SM occupancy) 차원 추가.
+"""분류 엔진 v2 — 공간(SM occupancy) 차원 추가.
 
-v1(kernel_class/, 커널명 시간 점유 C/M) 원본 무변경 — 본 모듈은 병행 v2.
-같은 트레이스(K|start|dur|gx,gy,gz|bx,by,bz|stream|regs|smem|name — 수집기가
-이미 방출, 시험 Phase 0 확인)를 자체 파싱해 공간 지표를 추가한다.
+v1(kernel_class/, 커널명 시간 점유 C/M)은 그대로 두고 병행하는 v2 모듈임.
+같은 트레이스(K|start|dur|gx,gy,gz|bx,by,bz|stream|regs|smem|name)를 직접 파싱해 공간 지표를 추가함.
 
-v2 지표 (전부 커널 시간 가중 평균, 물리 근거 명시):
-  cm_ratio        v1 그대로 (patterns.classify_kernel_name 재사용 — 시간 축)
-  sm_occupancy    이론 occupancy = active_warps/max_warps_per_SM.
-                  공식 구현: cuda_occupancy.h cudaOccMaxActiveBlocksPerMultiprocessor
-                  (occ_calc 바이너리 — 임의 근사 없음, launch(block,regs,smem) 실값)
-  grid_saturation min(1, grid_blocks / SM수) — 그리드가 SM 을 덮는가
-  device_fill     min(blocks, maxActiveBlk×SM수)×warps_per_block / (SM수×max_warps)
-                  — 장치 전체 워프 용량 중 실제 점유 비율 (occupancy×coverage 통합)
-클래스별 분해: v1 클래스(COMPUTE/MEMORY/UNCERTAIN)별 device_fill —
-  "MEMORY 커널이 SM 을 얼마나 점유하는가"(페어링 질문)에 직접 답한다.
+v2 지표 (모두 커널 시간 가중 평균):
+  cm_ratio        v1 과 같음 (patterns.classify_kernel_name 사용 — 시간 축)
+  sm_occupancy    이론 occupancy = active_warps / max_warps_per_SM
+                  계산: cuda_occupancy.h cudaOccMaxActiveBlocksPerMultiprocessor
+                  (occ_calc 바이너리 — 실제 launch(block, regs, smem) 값 사용)
+  grid_saturation min(1, grid_blocks / SM 수) — 그리드가 SM 을 모두 덮는지
+  device_fill     min(blocks, maxActiveBlk × SM 수) × warps_per_block / (SM 수 × max_warps)
+                  — 장치 전체 워프 용량 중 실제 점유 비율 (occupancy × coverage 통합)
+클래스별 분해: v1 클래스(COMPUTE / MEMORY / UNCERTAIN)별 device_fill
+  — MEMORY 커널의 SM 점유 정도(페어링 판단 근거)를 직접 제공함
 
 usage: classify_v2.py --trace <path> [--device 1] [--json out.json]
 """
@@ -56,7 +55,7 @@ def parse_trace_v2(path):
 
 
 def occ_lookup(launches, device):
-    """유닉 launch (threads,regs,smem) → (max_blocks_per_sm, occupancy). 공식 계산기 일괄 호출."""
+    """고유 launch (threads, regs, smem) → (max_blocks_per_sm, occupancy). 계산기 일괄 호출."""
     uniq = sorted(set(launches))
     inp = "\n".join(f"{t} {r} {s}" for t, r, s in uniq) + "\n"
     out = subprocess.run([OCC_CALC, str(device)], input=inp,

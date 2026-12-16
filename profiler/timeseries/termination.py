@@ -1,16 +1,15 @@
-"""4-4 종료 임박 감지 — 활용률 급감 + 4-3 주기 결합.
+"""종료 임박 감지 — 활용률 급감 + 주기 정보 결합.
 
-핵심: "iteration 간 정상 휴지"와 "진짜 종료"의 구분.
-  - 주기 있는 워크로드: 유휴 지속 ≥ PERIOD_K × 주기 일 때만 종료 신호
-    (주기 내 휴지는 정의상 주기보다 짧다).
-  - 주기 없는 워크로드(버스트 추론): 관측된 유휴 gap 이력 기반
-    hold = GAP_K × 최대 관측 gap (이력 부족하면 confidence LOW).
-  - 주기도 이력도 없으면 naive(고정 hold) — 오탐 가능성을 confidence LOW 로 표기.
+핵심: iteration 사이의 정상 휴지와 실제 종료를 구분함
+  - 주기가 있는 워크로드: 유휴 지속 ≥ PERIOD_K × 주기일 때만 종료 신호 (주기 내 휴지는 주기보다 짧음)
+  - 주기가 없는 워크로드(버스트 추론): 관측된 유휴 gap 이력 기반 hold = GAP_K × 최대 관측 gap
+    (이력이 부족하면 confidence LOW)
+  - 주기도 이력도 없으면 고정 hold 사용 — 오탐 가능성을 confidence LOW 로 표시
 """
 import numpy as np
 
 DEFAULT_IDLE_UTIL = 10       # 이 미만이면 유휴 (%)
-NAIVE_HOLD_S = 0.5           # naive 고정 hold (오탐 대조용)
+NAIVE_HOLD_S = 0.5           # 고정 hold (비교용)
 PERIOD_K = 3                 # 주기 결합: hold = K × period
 GAP_K = 2                    # 이력 결합: hold = K × 최대 관측 gap
 MIN_HOLD_S = 1.0
@@ -33,15 +32,13 @@ MEM_RELEASE_FRAC = 0.1       # 활성 중앙값 대비 이 비율 미만이면 V
 def detect_termination(t, util, idle_util=DEFAULT_IDLE_UTIL,
                        period_s=None, idle_gaps_s=None, hold_s=None,
                        mem_used_mb=None):
-    """활용률(+선택: VRAM) 시계열 스캔 → 종료 신호 이벤트 리스트.
+    """활용률(+ 선택: VRAM) 시계열 스캔 → 종료 신호 이벤트 리스트.
 
-    hold 결정 우선순위: 명시 hold_s > 주기(PERIOD_K×period) > gap 이력 > naive.
-    첫 활동(util ≥ idle_util) 관측 후에만 무장 — 시작 전(모델 로드 등)
-      유휴를 종료로 오인하지 않음 (실측: 로드 구간 오탐).
-    mem_used_mb 제공 시: 활성 중앙값 대비 MEM_RELEASE_FRAC 미만으로
-      떨어지면 즉시 발화 (VRAM 해제 = 확정 신호, hold 불필요 — 시험 실측:
-      util-hold 보다 빠르고 teardown 의 util 스파이크에 영향받지 않음).
-    유휴 stretch 당 1회 발화. 이벤트:
+    hold 결정 우선순위: 명시 hold_s > 주기(PERIOD_K × period) > gap 이력 > 고정값.
+    첫 활동(util ≥ idle_util) 관측 후에만 무장 — 시작 전(모델 로드 등) 유휴를 종료로 오인하지 않음.
+    mem_used_mb 제공 시: 활성 중앙값 대비 MEM_RELEASE_FRAC 미만으로 떨어지면 즉시 신호
+      (VRAM 해제 = 확정 신호, hold 불필요 — util hold 보다 빠르고 종료 처리 중 util 스파이크에 영향받지 않음).
+    유휴 구간당 1회 신호. 이벤트:
       {t_signal, idle_since, hold_s, confidence, basis, kind}
     """
     if hold_s is not None:
@@ -97,7 +94,7 @@ def detect_termination(t, util, idle_util=DEFAULT_IDLE_UTIL,
 def idle_gaps(t, util, idle_util=DEFAULT_IDLE_UTIL):
     """활동 구간 내 유휴 gap 길이 목록 (이력 기반 hold 산출용).
 
-    마지막 gap 이 시계열 끝까지 이어지면(종료 후 구간) 제외한다.
+    마지막 gap 이 시계열 끝까지 이어지면(종료 후 구간) 제외함.
     """
     t = np.asarray(t, dtype=float)
     u = np.asarray(util, dtype=float)

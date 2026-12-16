@@ -1,11 +1,10 @@
-"""4-3/4-4 출력 스키마 (schema_version=1, source="timeseries").
+"""주기성 검출 · 종료 감지 출력 스키마 (schema_version=1, source="timeseries").
 
-소비 지점:
-  periodicity.mem_peak  → Track 3 메모리 선제 관리 (문서화만 — 실연결 없음)
-  periodicity.period_s  → 4-4 hold 산정, Agent 태깅 (문서화만 — 실연결 없음)
-  termination           → Turnaround Booster 트리거 — 발화 경로 구현됨:
-                          term_online.py --events PATH 가 TERM_PREDICTED 이벤트를
-                          JSON Lines 로 append. 소비자: Turnaround Booster (예정)
+사용처:
+  periodicity.mem_peak  → 메모리 선제 관리 (문서화만 — 연결 없음)
+  periodicity.period_s  → 종료 감지 hold 산정, 태깅 (문서화만 — 연결 없음)
+  termination           → Turnaround Booster 트리거 — term_online.py --events PATH 가
+                          TERM_PREDICTED 이벤트를 JSON Lines 로 추가함 (소비자: Turnaround Booster)
 """
 SCHEMA_VERSION = 1
 
@@ -14,7 +13,7 @@ _TERM_CONF = ("LOW", "HIGH")
 
 def build_output(logical_unit_id, periodicity, mem_peak, termination_events,
                  est_remaining_s=None):
-    """분석 결과 → 4-3/4-4 통합 출력 dict."""
+    """분석 결과 → 주기성 · 종료 감지 통합 출력 dict."""
     term_event = termination_events[-1] if termination_events else None
     out = {
         "schema_version": SCHEMA_VERSION,
@@ -39,10 +38,10 @@ def build_output(logical_unit_id, periodicity, mem_peak, termination_events,
 
 
 # ---------------------------------------------------------------------------
-# TERM_PREDICTED 이벤트 (4-4 온라인 종료감지 → Turnaround Booster)
+# TERM_PREDICTED 이벤트 (온라인 종료 감지 → Turnaround Booster)
 #
-# 발화자: term_online.py (--events PATH, JSON Lines append, 판정 순간 1줄)
-# 소비자: Turnaround Booster (예정) — 파일 tail-follow 로 구독
+# 발행: term_online.py (--events PATH, JSON Lines, 판정 시점에 1줄)
+# 소비: Turnaround Booster — 파일 tail-follow 로 구독
 #
 # 한 줄 = 이벤트 1개:
 #   {ts:        float  epoch 초 (발화 시각),
